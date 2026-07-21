@@ -1,19 +1,89 @@
 import json
 import os
+import urllib.request
 from groq import Groq
-from dotenv import load_dotenv
+from openai import OpenAI
+from dotenv import dotenv_values, load_dotenv
 
 load_dotenv()
 
-client = Groq(api_key=os.getenv('GROQ_API_KEY'))
-MODEL = "llama-3.3-70b-versatile"
+client = None
+openai_client = None
+GROQ_MODEL = "llama-3.3-70b-versatile"
+OPENAI_MODEL = os.getenv('OPENAI_CHAT_MODEL', 'gpt-4o-mini')
 
 
-def _chat(messages, json_mode=False):
-    kwargs = {"model": MODEL, "messages": messages}
+def _read_env_var(key):
+    value = os.getenv(key)
+    if value is None:
+        values = dotenv_values(os.path.join(os.path.dirname(__file__), '..', '.env'))
+        value = values.get(key)
+    if value is None:
+        return None
+    return str(value).strip()
+
+
+def _get_groq_client():
+    global client
+    api_key = _read_env_var('GROQ_API_KEY')
+    if not api_key:
+        raise ValueError('GROQ_API_KEY is not configured.')
+    if client is None:
+        client = Groq(api_key=api_key)
+    return client
+
+
+def _get_openai_client():
+    global openai_client
+    api_key = _read_env_var('OPENAI_API_KEY')
+    if not api_key:
+        raise ValueError('OPENAI_API_KEY is not configured.')
+    if openai_client is None:
+        openai_client = OpenAI(api_key=api_key)
+    return openai_client
+
+
+def _chat_with_gemini(messages, json_mode=False):
+    api_key = _read_env_var('GEMINI_API_KEY')
+    if not api_key:
+        raise ValueError('GEMINI_API_KEY is not configured.')
+
+    model = 'gemini-2.0-flash'
+    prompt = '\n'.join([f"{message['role']}: {message['content']}" for message in messages])
+    payload = {'contents': [{'parts': [{'text': prompt}]}]}
     if json_mode:
-        kwargs["response_format"] = {"type": "json_object"}
-    response = client.chat.completions.create(**kwargs)
+        payload['generationConfig'] = {'responseMimeType': 'application/json'}
+
+    request = urllib.request.Request(
+        f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}',
+        data=json.dumps(payload).encode('utf-8'),
+        headers={'Content-Type': 'application/json'},
+        method='POST',
+    )
+    with urllib.request.urlopen(request) as response:
+        result = json.loads(response.read().decode('utf-8'))
+
+    return result['candidates'][0]['content']['parts'][0]['text']
+
+
+def _chat(messages, json_mode=False, provider='groq'):
+    provider = (provider or 'groq').lower()
+    if provider == 'openai':
+        openai_client = _get_openai_client()
+        kwargs = {'model': OPENAI_MODEL, 'messages': messages}
+        if json_mode:
+            kwargs['response_format'] = {'type': 'json_object'}
+        response = openai_client.chat.completions.create(**kwargs)
+        return response.choices[0].message.content
+
+    if provider == 'gemini':
+        return _chat_with_gemini(messages, json_mode=json_mode)
+
+    groq_client = _get_groq_client()
+    kwargs = {'model': GROQ_MODEL, 'messages': messages}
+    if json_mode:
+        kwargs['response_format'] = {'type': 'json_object'}
+    response = groq_client.chat.completions.create(**kwargs)
     return response.choices[0].message.content
 
 
@@ -140,7 +210,7 @@ Answer: {answer}"""}
     return json.loads(content)
 
 
-def career_chat(messages, user_context):
+def career_chat(messages, user_context, provider='groq'):
     system_prompt = f"""You are an AI Career Copilot assistant helping users with their career journey.
 
 User Context:
@@ -151,4 +221,4 @@ User Context:
 Be specific, actionable, and encouraging. Keep responses concise."""
 
     chat_messages = [{"role": "system", "content": system_prompt}] + messages
-    return _chat(chat_messages)
+    return _chat(chat_messages, provider=provider)

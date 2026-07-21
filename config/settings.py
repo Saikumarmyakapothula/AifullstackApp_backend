@@ -9,7 +9,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.getenv('SECRET_KEY')
 DEBUG = os.getenv('DEBUG', 'True') == 'True'
-ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+DEFAULT_ALLOWED_HOSTS = 'localhost,127.0.0.1,aifullstackapp-backend.onrender.com'
+ALLOWED_HOSTS = [host.strip() for host in os.getenv('ALLOWED_HOSTS', DEFAULT_ALLOWED_HOSTS).split(',') if host.strip()]
+ALLOWED_HOSTS += ['*.vercel.app']
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -115,6 +117,9 @@ SIMPLE_JWT = {
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
 
-CORS_ALLOWED_ORIGINS = os.getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:3000,http://127.0.0.1:3000').split(',')
+DEFAULT_CORS_ORIGINS = 'http://localhost:3000,http://127.0.0.1:3000,https://aifullstackapp-backend.onrender.com'
+CORS_ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv('CORS_ALLOWED_ORIGINS', DEFAULT_CORS_ORIGINS).split(',') if origin.strip()]
+CORS_ALLOWED_ORIGIN_REGEXES = [r'^https://.*\.vercel\.app$', r'^https://.*\.now\.sh$']
+CORS_ALLOW_CREDENTIALS = True
 
 GROQ_API_KEY = os.getenv('GROQ_API_KEY')

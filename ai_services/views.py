@@ -150,6 +150,7 @@ class CareerChatView(APIView):
 
     def post(self, request):
         message = request.data.get('message', '')
+        provider = request.data.get('provider', 'groq')
         if not message:
             return Response({'error': 'message is required.'}, status=status.HTTP_400_BAD_REQUEST)
         try:
@@ -172,7 +173,7 @@ class CareerChatView(APIView):
             history = ChatHistory.objects.filter(user=request.user).order_by('-created_at')[:10]
             messages = [{'role': h.role, 'content': h.content} for h in reversed(history)]
 
-            reply = career_chat(messages, user_context)
+            reply = career_chat(messages, user_context, provider=provider)
 
             # Save assistant reply
             ChatHistory.objects.create(user=request.user, role='assistant', content=reply)
